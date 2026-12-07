@@ -1,6 +1,6 @@
 ---
 name: video-sticker-toolkit
-description: 构建和优化浏览器端「视频抽帧 → 表情包」工具的产品结构、推荐去重算法、AnimeGANv2 画风、图上文字/贴纸、整套预览墙与聊天模拟、导出合规与 Playwright 实测方法。用于：从零开发视频转表情包/表情包制作器，优化抽帧推荐与去重，接入 AI 画风，实现文字预设与竖排波浪贴纸，做导出前的整套效果预览，排查导出尺寸/体积/透明底问题，或为这类纯前端视频工具做性能优化与自动化测试。
+description: 构建和优化浏览器端「视频抽帧 → 表情包」工具的产品结构、推荐去重算法、AnimeGANv2 画风、图上文字/贴纸、整套预览墙与聊天模拟、导出合规与 Playwright 实测方法。用于：从零开发视频转表情包/表情包制作器，优化抽帧推荐与去重，接入 AI 画风，实现文字预设与竖排波浪贴纸，做导出前的整套效果预览，排查导出尺寸/体积/透明底问题，改品牌名/主题/logo 与返回首页导航，发布上线并写更新日志和发布海报，或为这类纯前端视频工具做性能优化与自动化测试。
 license: Complete terms in LICENSE.txt
 ---
 
@@ -113,12 +113,29 @@ license: Complete terms in LICENSE.txt
 
 工具最终要能在手机上用，发布这一步要一次做全，不然"上线了但装不上/断网打不开"。
 
+- **安装入口只放顶栏按钮**：不要在首页弹安装卡片——用户明确说过"提示可以安装，点完以后再说就没了"，卡片方案怎么调都烦。非 standalone 时顶栏常驻「安装」按钮，手机端收成下载图标；点击时若有 `beforeinstallprompt`（启动时尽早 `initInstallPrompt()` 捕获并 `preventDefault`）就调原生 `prompt()`，没有原生事件（Safari/iOS）再弹一条 6 秒自动消失的 toast，写清菜单步骤；`appinstalled` 后按钮自动隐藏。顶栏按钮永远是最可靠的入口。
 - **发布前确认构建声明**：静态站用 `build: pnpm install && pnpm build → dist`；容器要 `features.server:true` + `deploy`。发布只认 canonical main 的检查点，先 commit + push 再 publish。
 - **公开可见**：首次发布默认私有（要登录才能访问），公开访问在发布结果卡或 `PUT config/visibility` 改；匿名 `curl` 看到 200 才算真的公开。
 - **COOP/COEP 是静态托管的硬限制**：平台静态站不发这两个头，线上 `crossOriginIsolated === false`，onnxruntime wasm 会退回单线程。本地 dev 因为 vite 头而是多线程，线上导出 AI 风格会明显慢——要么接受，要么开 `features.server`（一次性升级 + 托管成本，需用户确认）。
-- **安装引导**：`display-mode: standalone` 或 iOS `navigator.standalone` 为真时不显示；Android 监听 `beforeinstallprompt` 给原生安装按钮，iOS 给"分享 → 添加到主屏幕"；"以后再说"存 localStorage。
 - **离线提示**：AI 风格断网且模型未缓存时，先查 `caches.open('framekit-models-v1')`，命中就放行，未命中直接提示"先联网下载约 8MB"，并跳过自动试跑，否则界面会冒 `Failed to fetch`。
 - **版本与更新**：构建号用 vite `define: { __BUILD__: Date.now().toString(36) }` 注入，SW 注册成 `/sw.js?v=<build>`，SW 里用 `new URL(self.location.href).searchParams.get('v')` 做缓存名，activate 清旧缓存；`updatefound` + `controllerchange` 时弹"有新版本，刷新后生效"。
+
+## 品牌、主题与返回首页
+
+产品做得差不多了，用户会开始关心"叫什么、长什么样"。这部分改动集中、见效快，但有几个容易返工的点。
+
+- **命名**：给 4～5 个方向（短品牌词 / 动作句 / 手作感 / 谐音），推荐口语动作句，例如「抽个表情」比「抽帧台」更有记忆点。改名要同步 `index.html` title、`document.title`、manifest 的 `name/short_name`、顶栏副标题。
+- **换主题先换变量**：所有颜色都在 `:root`（`--bg/--panel/--line/--text/--muted/--accent/--radius`）。先替换调色板，再全局扫硬编码：压在主题色上的文字统一改白（`#14120e`、`#171208` 之类），阴影从黑改紫调 `rgba(74,59,92,...)`，`rgba(232,163,61,...)` 换成主题色 rgba。只改变量会留下一堆深色残渣。
+- **糖果马卡龙参数**：背景粉紫渐变（`#ffe1f1 → #e3e6ff → #eef7ff`），面板 `#fffdfe`，主色 `#7b61ff`，文字 `#46355c`，圆角 16px，卡片 14px + 紫色柔光阴影，按钮 12px 圆角，头部半透明白 + 模糊。
+- **logo 不要用名称首字**：做"贴纸 + 笑脸"这类符号：渐变圆角底、微倾的白色贴纸、顶部一排小圆点暗示视频帧、右下折角。SVG 512 手写，192/512 PNG 用 chromium 打开 SVG 截图生成，manifest 与顶栏同步替换。
+- **手机端左栏会被压扁**：`panel.left` 在窄屏常被 grid 压成一条，视频只剩黑边。直接 `display:none`，把「换一种抽法」按钮挪到顶部进度条（`.only-mobile`），比硬撑布局稳。
+- **返回首页要带确认且不丢现场**：顶栏加「← 换一个视频」，有帧时弹确认框（说明会保留在首页「上次没做完」）。`reset()` 本身不会写 IndexedDB（`stage=import` 被保存逻辑跳过），必须在 reset 前手动 `saveSession` 当前状态，reset 后 `checkSaved()`，否则回首页看不到「接着做」卡片。
+
+## 上线、更新日志与海报
+
+- **发布**：`POST publish {}`，后台 job 自动返回 URL 与 visibility；发布后用 `curl` 核对 title 和图标 200。发布前确保最新改动已 commit + push（发布只认 canonical main 检查点）。
+- **更新日志**：写成 `docs/release-notes-YYYY-MM-DD.md`，四段结构最实用：本次更新（每条讲用户能感知的变化 + 为什么）、之前版本已上线内容回顾、已知限制（线上单线程、模型需联网、平台无投稿 API）、使用提示。语言口语化，不要堆功能清单。
+- **发布海报**：用 HTML/CSS 渲染 1080×1440（540 CSS px + deviceScaleFactor 2），不要用 AI 生成——中文名、网址、真实界面截图都容易被糊。海报要素：logo、名称、一句话定位、真实工作台截图（圆角 + 浅色外框）、3 个卖点胶囊（本地处理 / 智能推荐 / 一键导出）、网址胶囊 + 二维码（`qrcode` 库生成）、底部"视频不出本机"。配色沿用主题变量，保证和产品一致。
 
 ## 模板、示例与可访问性
 
@@ -145,7 +162,7 @@ license: Complete terms in LICENSE.txt
 2. 按 P0/P1/P2 列计划，向用户说明收益和成本。
 3. 依次实现，每项记录实测数字（前后对比）。
 4. `TODO.md` 写验收记录，git commit + push。
-5. 汇报实测结果，外部动作（发布）先征求同意。
+5. 汇报实测结果；发布按用户指令执行，发布后补更新日志与海报，再一起交付。
 
 ## 参考
 
