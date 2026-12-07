@@ -109,6 +109,24 @@ license: Complete terms in LICENSE.txt
 - 验收数字：1440 首屏网格 5 列、1180 仍 3 列；390×844 下 tab 贴底、导出一次点击 0.85s。
 - 坑：`offsetParent` 对 `position: fixed` 元素返回 null，测试"是否可见"要用 `getBoundingClientRect().height > 0`。
 
+## 发布与安装（PWA）
+
+工具最终要能在手机上用，发布这一步要一次做全，不然"上线了但装不上/断网打不开"。
+
+- **发布前确认构建声明**：静态站用 `build: pnpm install && pnpm build → dist`；容器要 `features.server:true` + `deploy`。发布只认 canonical main 的检查点，先 commit + push 再 publish。
+- **公开可见**：首次发布默认私有（要登录才能访问），公开访问在发布结果卡或 `PUT config/visibility` 改；匿名 `curl` 看到 200 才算真的公开。
+- **COOP/COEP 是静态托管的硬限制**：平台静态站不发这两个头，线上 `crossOriginIsolated === false`，onnxruntime wasm 会退回单线程。本地 dev 因为 vite 头而是多线程，线上导出 AI 风格会明显慢——要么接受，要么开 `features.server`（一次性升级 + 托管成本，需用户确认）。
+- **安装引导**：`display-mode: standalone` 或 iOS `navigator.standalone` 为真时不显示；Android 监听 `beforeinstallprompt` 给原生安装按钮，iOS 给"分享 → 添加到主屏幕"；"以后再说"存 localStorage。
+- **离线提示**：AI 风格断网且模型未缓存时，先查 `caches.open('framekit-models-v1')`，命中就放行，未命中直接提示"先联网下载约 8MB"，并跳过自动试跑，否则界面会冒 `Failed to fetch`。
+- **版本与更新**：构建号用 vite `define: { __BUILD__: Date.now().toString(36) }` 注入，SW 注册成 `/sw.js?v=<build>`，SW 里用 `new URL(self.location.href).searchParams.get('v')` 做缓存名，activate 清旧缓存；`updatefound` + `controllerchange` 时弹"有新版本，刷新后生效"。
+
+## 模板、示例与可访问性
+
+- **模板只改样式组合**：5 套（无字纯图、上图下字、贴纸居中、圆角白边、双行字幕）都是对全局 `ExportOptions` 的 patch，不碰选帧、取景和文字内容；有单帧例外时提示"未动 N 张"，别偷偷清掉用户调好的帧。
+- **示例视频本地打包**：10 秒 480×480、CRF 30 的 mp4 约 100KB，入口页一键导入（0.2s），新用户不用先找视频；文案里写清"不联网、不自动投稿"。
+- **键盘可达**：卡片加 `role="button"`、`tabIndex=0`、`aria-pressed`，Enter/空格选中、X 排除，`:focus-visible` 给 2px 主题色描边；`?` 打开快捷键面板（输入框内不触发），Esc 关闭。
+- **投稿清单**：导出结果页给"下一步"四步，带微信表情开放平台与抖音表情创作页链接；平台没有自动投稿 API，这一步只能手动。
+
 ## Playwright 实测方法
 
 - 本机无 GPU 时用 wasm；启动必须 `p.chromium.launch(executable_path="/usr/bin/chromium")`。
